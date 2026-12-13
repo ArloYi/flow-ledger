@@ -8,3 +8,4 @@
 *.png binary
 LICENSE text eol=lf
 third_party/** -text
+platforms/windows/VERSION text eol=lf

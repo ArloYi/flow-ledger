@@ -27,6 +27,11 @@ import (
 
 //go:embed payload.bin
 var payload []byte
+
+//go:embed VERSION
+var versionText string
+
+var version = strings.TrimSpace(versionText)
 var setup = "false"
 var user = syscall.NewLazyDLL("user32.dll")
 var shell = syscall.NewLazyDLL("shell32.dll")
@@ -117,7 +122,7 @@ func toggleStartup() {
 	}
 }
 func install() error {
-	if !hasArg("--silent") && message("安装流量手账 Windows 版？\n\n将安装到当前用户的应用目录，创建桌面和开始菜单快捷方式。无需管理员权限。\n已有流量记录将保留。", 0x24) != 6 {
+	if !hasArg("--silent") && message("安装流量手账 "+version+" Windows 版？\n\n将安装到当前用户的应用目录，创建桌面和开始菜单快捷方式。无需管理员权限。\n已有流量记录将保留。", 0x24) != 6 {
 		return nil
 	}
 	target := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "FlowLedger")
@@ -204,7 +209,7 @@ func install() error {
 		return err
 	}
 	key := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\FlowLedger`
-	for name, value := range map[string]string{"DisplayName": "流量手账", "DisplayVersion": "2.1.0", "Publisher": "ArloYi", "InstallLocation": target, "UninstallString": "\"" + exe + "\" --uninstall", "DisplayIcon": filepath.Join(target, "AppIcon.ico")} {
+	for name, value := range map[string]string{"DisplayName": "流量手账", "DisplayVersion": version, "Publisher": "ArloYi", "InstallLocation": target, "UninstallString": "\"" + exe + "\" --uninstall", "DisplayIcon": filepath.Join(target, "AppIcon.ico")} {
 		if err := command("reg.exe", "add", key, "/v", name, "/t", "REG_SZ", "/d", value, "/f").Run(); err != nil {
 			return err
 		}
@@ -330,18 +335,21 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) uintptr {
 	switch message {
 	case 0x8001:
 		if lparam == 0x202 {
-			openWindow()
+			toggleQuickPanel()
 		} else if lparam == 0x205 {
+			hideQuickPanel()
 			popup()
 		}
 		return 0
 	case 0x8002:
 		mu.Lock()
-		value := today
+		value, reading := today, pendingFlow
 		mu.Unlock()
 		setTip(value)
+		quick.record(reading)
 		return 0
 	case 2:
+		hideQuickPanel()
 		call(shell, "Shell_NotifyIconW", 2, uintptr(unsafe.Pointer(&icon)))
 		call(user, "PostQuitMessage", 0)
 		return 0
@@ -351,6 +359,7 @@ func proc(hwnd uintptr, message uint32, wparam, lparam uintptr) uintptr {
 func tray() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	enableDPI()
 	instance := call(kernel, "GetModuleHandleW", 0)
 	name := wide("FlowLedgerTray")
 	cls := wndclass{Proc: syscall.NewCallback(proc), Instance: instance, Class: name}
@@ -387,28 +396,12 @@ func poll() {
 	client := http.Client{Timeout: 4 * time.Second}
 	for {
 		text := "流量手账 · 采集连接中断"
-		response, err := client.Get(url + "/api/tray")
-		if err == nil {
-			var state struct {
-				Today string  `json:"today"`
-				Error *string `json:"error"`
-				Days  []struct {
-					Day      string `json:"day"`
-					Down, Up float64
-				} `json:"days"`
-			}
-			err = json.NewDecoder(response.Body).Decode(&state)
-			response.Body.Close()
-			if err == nil && state.Error == nil {
-				for _, d := range state.Days {
-					if d.Day == state.Today {
-						text = fmt.Sprintf("今日总流量 %.1fG · 流量手账", (d.Down+d.Up)/1e9)
-					}
-				}
-			}
+		reading := readFlow(&client)
+		if reading.valid {
+			text = fmt.Sprintf("今日总流量 %.1fG · 流量手账", reading.total/1e9)
 		}
 		mu.Lock()
-		today = text
+		today, pendingFlow = text, reading
 		mu.Unlock()
 		call(user, "PostMessageW", window, 0x8002, 0, 0)
 		time.Sleep(2 * time.Second)
