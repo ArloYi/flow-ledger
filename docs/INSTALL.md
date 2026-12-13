@@ -6,6 +6,8 @@
 
 Download the arm64 DMG, open it and drag the app to Applications. Requires Apple Silicon and macOS 13 or later. The app is named “流量手账” in Finder. Quit the old version from its menu before replacing it.
 
+In the 2.1.2 Mac build, click the daily total in the menu bar to check CPU usage, memory, chip temperature and the last minute of network activity. The first CPU percentage needs two readings. Move the pointer away to dismiss the panel or choose “打开流量手账” to open the full window.
+
 History is stored in your user `Library/Application Support/流量手账` directory and survives app replacement. The menu's “登录 Mac 后自动记录” option controls login startup. Login startup opens only the menu bar item; closing the main window keeps recording.
 
 To uninstall, disable login startup, quit the app and move it to Trash. History is preserved by default. Use the app's data-folder command to find and back up your records before deleting them yourself.

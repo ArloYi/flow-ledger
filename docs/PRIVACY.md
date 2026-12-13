@@ -4,7 +4,7 @@
 
 Flow Ledger saves daily and minute totals, network fingerprints, labels and types you enter, and successful speed tests locally. It uses adapter and gateway details to identify a network on this computer. Treat fingerprints and CSV exports as private. The app does not inspect packet contents, web pages, account credentials or contacts.
 
-Opening **Computer status** reads the CPU model, OS and hardware configuration, processor and memory load, storage capacity, uptime, and available thermal and battery counters. Readings live in memory and are excluded from the ledger and exports. Changing views or hiding the page stops polling. An isolated Mac helper optionally reads hardware-specific chip sensors. Windows uses system thermal zones when available. Neither requires a sensor driver or administrator rights.
+Opening **Computer status** or the quick panel in the 2.1.2 Mac build reads the CPU model, OS and hardware configuration, processor and memory load, storage capacity, uptime, and available thermal and battery counters. Readings live in memory and are excluded from the ledger and exports. Each view stops requesting readings when hidden. The Mac menu keeps the last minute of transfer rates in memory for its graph. An isolated Mac helper optionally reads hardware-specific chip sensors. Windows uses system thermal zones when available. Neither requires a sensor driver or administrator rights.
 
 Regular recording stays local. The interface uses a loopback-only HTTP server, which other software on the same machine may be able to access. A separately confirmed speed test connects to Cloudflare, which can see the connection IP.
 

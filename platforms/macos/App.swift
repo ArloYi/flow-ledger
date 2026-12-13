@@ -1,7 +1,9 @@
 import AppKit
 import WebKit
+import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
+@MainActor
+final class AppDelegate: NSObject, NSPopoverDelegate, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
     var status: NSStatusItem!
     var window: NSWindow!
     var web: WKWebView!
@@ -9,14 +11,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var popoverTimer: Timer?
     var outsideSince: Date?
     var openedAt = Date()
-    var popupLabels: [NSTextField] = []
+    let panel = PanelModel()
+    var latest = TrayState()
     var process: Process?
     var timer: Timer?
     var baseURL: URL?
-    var downItem = NSMenuItem(title: "下载：等待采样", action: nil, keyEquivalent: "")
-    var upItem = NSMenuItem(title: "上传：等待采样", action: nil, keyEquivalent: "")
-    var todayItem = NSMenuItem(title: "今日已记录：等待采样", action: nil, keyEquivalent: "")
-    var stateItem = NSMenuItem(title: "正在启动采集…", action: nil, keyEquivalent: "")
     var polling = false
     var starting = true
     var buffer = ""
@@ -32,106 +31,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         status.button?.title = "⇅ 启动中"
         status.button?.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        buildPopover()
         status.button?.target = self
         status.button?.action = #selector(togglePopover)
-        buildWindow()
         launchCollector()
     }
 
     func buildPopover() {
-        let controller = NSViewController()
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 290, height: 325))
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 9
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 18), stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -18), stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 16)])
-        for item in [stateItem, downItem, upItem, todayItem] {
-            let label = NSTextField(labelWithString: item.title)
-            label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-            if item === stateItem { label.textColor = .secondaryLabelColor }
-            stack.addArrangedSubview(label)
-            popupLabels.append(label)
-        }
-        let separator = NSBox(); separator.boxType = .separator
-        stack.addArrangedSubview(separator)
-        separator.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        for (title, action) in [("打开流量手账", #selector(showWindow)), ("导出分钟明细…", #selector(exportCSV)), ("打开数据文件夹", #selector(openData)), ("退出并停止记录", #selector(quit))] {
-            let button = NSButton(title: title, target: self, action: action)
-            button.bezelStyle = .recessed
-            button.isBordered = false
-            button.alignment = .left
-            button.font = .systemFont(ofSize: 13)
-            if action == #selector(showWindow) {
-                let badge = NSImage(size: NSSize(width: 34, height: 16), flipped: false) { rect in
-                    NSColor.systemGreen.withAlphaComponent(0.16).setFill()
-                    NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
-                    let text = NSAttributedString(string: "NEW", attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.systemGreen])
-                    let size = text.size()
-                    text.draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2))
-                    return true
-                }
-                let attachment = NSTextAttachment()
-                attachment.image = badge
-                attachment.bounds = NSRect(x: 0, y: -3, width: 34, height: 16)
-                let label = NSMutableAttributedString(string: title + "  ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])
-                label.append(NSAttributedString(attachment: attachment))
-                button.attributedTitle = label
-                button.setAccessibilityLabel("打开流量手账，新版")
+        let view = MenuPanel(model: panel) { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .open: self.showWindow()
+            case .export: self.exportCSV()
+            case .folder: self.openData()
+            case .login(let enabled): self.toggleLogin(enabled)
+            case .quit: self.quit()
             }
-            stack.addArrangedSubview(button)
-            button.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 27).isActive = true
         }
-        let loginButton = NSButton(checkboxWithTitle: "登录 Mac 后自动记录", target: self, action: #selector(toggleLogin(_:)))
-        loginButton.state = FileManager.default.fileExists(atPath: loginFile.path) ? .on : .off
-        stack.addArrangedSubview(loginButton)
-        controller.view = view
+        let controller = NSHostingController(rootView: view)
+        controller.sizingOptions = []
         popover.contentViewController = controller
-        popover.contentSize = view.frame.size
+        popover.contentSize = NSSize(width: MenuPanel.width, height: MenuPanel.height)
+        popover.appearance = NSAppearance(named: .aqua)
         popover.behavior = .transient
         popover.animates = false
+        popover.delegate = self
     }
+
+    func popoverWillClose(_ notification: Notification) {
+        popoverTimer?.invalidate()
+        popoverTimer = nil
+        panel.stop()
+    }
+
     var loginFile: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/local.arlo.network-meter.plist") }
-    @objc func toggleLogin(_ sender: NSButton) {
+    func toggleLogin(_ enabled: Bool) {
         do {
-            if sender.state == .on {
+            if enabled {
                 let config: [String: Any] = ["Label": "local.arlo.network-meter", "ProgramArguments": [Bundle.main.executableURL!.path, "--background"], "RunAtLoad": true, "LimitLoadToSessionType": "Aqua", "ProcessType": "Interactive"]
                 try FileManager.default.createDirectory(at: loginFile.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try PropertyListSerialization.data(fromPropertyList: config, format: .xml, options: 0).write(to: loginFile, options: .atomic)
             } else if FileManager.default.fileExists(atPath: loginFile.path) {
                 try FileManager.default.removeItem(at: loginFile)
             }
+            panel.login = enabled
         } catch {
-            sender.state = sender.state == .on ? .off : .on
+            popover.close()
             fail("无法修改登录启动：\(error.localizedDescription)")
         }
     }
     func refreshPopover() {
-        for (label,item) in zip(popupLabels,[stateItem,downItem,upItem,todayItem]) { label.stringValue = item.title }
+        if popover.isShown { panel.tray = latest }
     }
+
     @objc func togglePopover() {
         if popover.isShown { popover.close(); return }
         guard let button = status.button else { return }
-        refreshPopover()
+        if popover.contentViewController == nil { buildPopover() }
+        panel.login = FileManager.default.fileExists(atPath: loginFile.path)
+        panel.tray = latest
         openedAt = Date()
         outsideSince = nil
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        guard popover.isShown else { return }
+        if let baseURL { panel.start(at: baseURL) }
+        else if !starting { panel.stop(disconnected: true) }
         popoverTimer?.invalidate()
-        popoverTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
-            guard let self = self, self.popover.isShown else { timer.invalidate(); return }
-            let point = NSEvent.mouseLocation
-            let frame = self.popover.contentViewController?.view.window?.frame ?? .zero
-            let buttonRect = button.window?.convertToScreen(button.convert(button.bounds, to: nil)) ?? .zero
-            if frame.insetBy(dx: -5, dy: -5).contains(point) || buttonRect.insetBy(dx: -4, dy: -4).contains(point) {
-                self.outsideSince = nil
-            } else if Date().timeIntervalSince(self.openedAt) > 0.4 {
-                if let since = self.outsideSince, Date().timeIntervalSince(since) > 0.2 { self.popover.close(); timer.invalidate() }
-                else if self.outsideSince == nil { self.outsideSince = Date() }
-            }
+        popoverTimer = Timer.scheduledTimer(timeInterval: 0.1, target: self,
+                                           selector: #selector(checkPointer), userInfo: nil, repeats: true)
+    }
+
+    @objc func checkPointer() {
+        guard popover.isShown, let button = status.button else { popoverTimer?.invalidate(); return }
+        let point = NSEvent.mouseLocation
+        let frame = popover.contentViewController?.view.window?.frame ?? .zero
+        let buttonRect = button.window?.convertToScreen(button.convert(button.bounds, to: nil)) ?? .zero
+        if frame.insetBy(dx: -5, dy: -5).contains(point) || buttonRect.insetBy(dx: -4, dy: -4).contains(point) {
+            outsideSince = nil
+        } else if Date().timeIntervalSince(openedAt) > 0.4 {
+            if let since = outsideSince, Date().timeIntervalSince(since) > 0.2 { popover.close() }
+            else if outsideSince == nil { outsideSince = Date() }
         }
     }
 
@@ -142,11 +120,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         web.navigationDelegate = self
         web.uiDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)
         window.title = "流量手账"
         window.minSize = NSSize(width: 850, height: 620)
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.backgroundColor = NSColor(red: 0.965, green: 0.961, blue: 0.937, alpha: 1)
+        window.backgroundColor = NSColor(red: 0.96, green: 0.973, blue: 0.997, alpha: 1)
         window.setFrameAutosaveName("NetworkMeterV3")
         window.contentView = web
         window.center()
@@ -182,7 +161,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 guard let self = self else { return }
                 self.timer?.invalidate()
                 self.status?.button?.title = "⇅ 已停止"
-                self.stateItem.title = "采集已停止，请退出后重新打开"
+                self.baseURL = nil
+                self.panel.stop(disconnected: true)
+                self.latest.disconnect("采集已停止，请退出后重新打开")
                 self.refreshPopover()
             }
         }
@@ -199,55 +180,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard starting, let match = buffer.range(of: #"http://127\.0\.0\.1:\d+"#, options: .regularExpression), let url = URL(string: String(buffer[match])) else { return }
         starting = false
         baseURL = url
-        if window.isVisible || !CommandLine.arguments.contains("--background") { showWindow() }
+        if popover.isShown { panel.start(at: url) }
+        if window?.isVisible == true || !CommandLine.arguments.contains("--background") { showWindow() }
         poll()
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
+        timer = Timer.scheduledTimer(timeInterval: 2, target: self, selector: #selector(poll), userInfo: nil, repeats: true)
     }
 
-    func format(_ value: Double, speed: Bool = false) -> String {
-        let units = ["B", "KB", "MB", "GB", "TB"]
-        var n = value
-        var i = 0
-        while n >= 1000 && i < 4 { n /= 1000; i += 1 }
-        return String(format: i == 0 ? "%.0f %@" : "%.1f %@", n, units[i]) + (speed ? "/s" : "")
-    }
-
-    func poll() {
-        guard !polling, let url = baseURL?.appendingPathComponent("api/tray") else { return }
+    @objc func poll() {
+        guard !polling, let baseURL else { return }
         polling = true
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/tray"))
         request.timeoutInterval = 4
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
-            guard let self = self else { return }
-            defer { DispatchQueue.main.async { self.polling = false } }
-            guard let data = data, error == nil, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                DispatchQueue.main.async { self.status.button?.title = "⇅ 连接中断"; self.stateItem.title = "无法连接采集程序"; self.refreshPopover() }
-                return
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            var result: TraySample?
+            if let data, error == nil, (response as? HTTPURLResponse)?.statusCode == 200 {
+                result = try? JSONDecoder().decode(TraySample.self, from: data)
             }
+            let sample = result
             DispatchQueue.main.async {
-                if let error = json["error"] as? String {
-                    self.status.button?.title = "⇅ 采集异常"
-                    self.stateItem.title = error
-                    self.refreshPopover()
-                    return
+                guard let self else { return }
+                self.polling = false
+                guard self.baseURL == baseURL else { return }
+                if let sample {
+                    self.latest.receive(sample)
+                } else {
+                    self.latest.disconnect("无法连接采集程序，正在重试")
                 }
-                let points = json["points"] as? [[String: Any]] ?? []
-                let last = points.last ?? [:]
-                let down = (last["down"] as? Double) ?? 0
-                let up = (last["up"] as? Double) ?? 0
-
-
-                self.downItem.title = "下载：\(self.format(down, speed: true))"
-                self.upItem.title = "上传：\(self.format(up, speed: true))"
-                let stamp = String((json["updated"] as? String ?? "").dropFirst(11).prefix(8))
-                self.stateItem.title = "正在记录 · 最近采样 " + stamp
-                let today = json["today"] as? String ?? ""
-                let days = json["days"] as? [[String: Any]] ?? []
-                let row = days.first { $0["day"] as? String == today } ?? [:]
-                let total = (row["down"] as? Double ?? 0) + (row["up"] as? Double ?? 0)
-                self.todayItem.title = "今日总流量：\(self.format(total))"
-                self.status.button?.title = String(format: "%.1fG", total / 1_000_000_000)
-                self.status.button?.toolTip = "今日上传 + 下载：\(self.format(total))"
+                let button = self.status.button
+                if let total = self.latest.total {
+                    button?.title = String(format: "%.1fG", total / 1_000_000_000)
+                    let parts = TrayState.quantity(total)
+                    button?.toolTip = "今日上传 + 下载：\(parts.0) \(parts.1)"
+                } else {
+                    button?.title = self.latest.issue == nil ? "启动中" : "⇅ 异常"
+                    button?.toolTip = self.latest.issue
+                }
                 self.refreshPopover()
             }
         }.resume()
@@ -264,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     @objc func showWindow() {
         popover.close()
+        if window == nil { buildWindow() }
         NSApp.activate(ignoringOtherApps: true)
         if web.url == nil, let url = baseURL { web.load(URLRequest(url: url)) }
         window.makeKeyAndOrderFront(nil)
@@ -318,11 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
         popoverTimer?.invalidate()
+        panel.stop()
         if process?.isRunning == true { process?.terminate(); process?.waitUntilExit() }
     }
 }
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.setActivationPolicy(.accessory)
-app.run()

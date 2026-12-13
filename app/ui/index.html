@@ -12,7 +12,8 @@
     <div class="shell">
       <aside class="sidebar">
         <div class="brand">
-          <div class="brandmark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5h9a4 4 0 0 1 4 4v10H9a4 4 0 0 1-4-4Z"/><path d="M9 9h5M9 13h5"/></svg>
+          <div class="brandmark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" class="icon"><path d="M6 6h14q5 0 5 5v14h-3" opacity=".45"/><path d="M6 10h3q3 0 3 3v10m-4-4 4 4 4-4M26 22h-3q-3 0-3-3V9m-4 4 4-4 4 4"/></svg>
           </div>
           <div><b>流量手账</b><small>FLOW LEDGER</small>
           </div>
@@ -23,12 +24,14 @@
           <button class="nav" data-view="networks"><svg class="icon" viewBox="0 0 24 24"><path d="M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0m-9 4a5 5 0 0 1 6 0"/><circle cx="12" cy="20" r=".7"/></svg>网络</button>
           <button class="nav" data-view="device"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M2 21h20M6 11h3l2-4 3 8 1-4h3"/></svg>电脑状态</button>
         </nav>
-        <div class="sidefoot"><b>只在这台电脑</b>流量记录保存在本机<br>2.1 · 本地记录
+        <div class="sidefoot">
+          <div class="record"><span class="status" id="status" role="status">连接采集服务…</span>
+            <span id="updated" class="caption"></span>
+          </div>
+          <div class="local-note"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z"/><path d="m8.5 11.5 2.5 2.6 4.8-5"/></svg>仅本机保存<span id="build-version">2.1.2</span></div>
         </div>
       </aside>
       <div class="workspace">
-        <header class="topbar"><span id="breadcrumb">流量手账 / 概览</span><span class="status" id="status" role="status">连接采集服务…</span>
-        </header>
         <main id="main" tabindex="-1">
           <div class="notice" id="demo" hidden><strong>设计预览 · 样例数据</strong>不读取真实历史、不采集网络、不运行外网测速。
           </div>
@@ -40,49 +43,48 @@
                 <h1>今日概览</h1>
                 <p class="caption" id="today-label">今日用量</p>
               </div>
-              <button id="to-history">查看历史 <span aria-hidden="true">↗</span></button>
+              <button id="to-history" class="soft">查看历史<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             </div>
             <div class="welcome" id="welcome" hidden>
-              <h2>从这一刻，开始记账。</h2>
-              <p>工具运行时才会记录流量，过去未记录的用量无法补算。首次采样完成后，今天的明细会出现在这里。</p>
+              <h2>已准备好记录流量</h2>
+              <p>首次采样完成后，今天的用量会显示在这里。应用只统计运行期间的流量。</p>
               <button class="linkbutton" id="welcome-networks">给当前网络命名与分类 →</button>
             </div>
-            <div class="livegrid">
-              <div>
-                <div class="caption">今天累计使用
+            <div class="overview-summary">
+              <div class="livegrid">
+                <div class="totals">
+                  <svg class="ratio" viewBox="0 0 104 104" aria-hidden="true">
+                    <circle cx="52" cy="52" r="45" class="ring-base"/>
+                    <g transform="rotate(-90 52 52)"><circle id="ratio-down" stroke-dasharray="0 300" cx="52" cy="52" r="45"/><circle id="ratio-up" stroke-dasharray="0 300" cx="52" cy="52" r="45"/></g>
+                    <path d="M45 36v28m-7-7 7 7 7-7m7 11V40m-7 7 7-7 7 7"/>
+                  </svg>
+                  <div class="sum-copy">
+                    <div class="label">今日总流量</div>
+                    <div class="big" id="today-total">–</div>
+                    <div class="split" id="today-split"></div>
+                  </div>
                 </div>
-                <div class="big" id="today-total">—
-                </div>
-                <div class="caption" id="today-split">
+                <div class="realtime">
+                  <div>
+                    <div class="rate-title down"><svg viewBox="0 0 24 24" class="icon"><path d="M12 4v15m-6-6 6 6 6-6"/></svg>下载速度</div>
+                    <div class="rate" id="live-down">–</div>
+                  </div>
+                  <div>
+                    <div class="rate-title up"><svg viewBox="0 0 24 24" class="icon"><path d="M12 20V5m-6 6 6-6 6 6"/></svg>上传速度</div>
+                    <div class="rate" id="live-up">–</div>
+                  </div>
                 </div>
               </div>
-              <div class="realtime">
-                <div>
-                  <div class="caption">↓ 当前下载速度
-                  </div>
-                  <div class="rate down" id="live-down">—
-                  </div>
-                </div>
-                <div>
-                  <div class="caption">↑ 当前上传速度
-                  </div>
-                  <div class="rate up" id="live-up">—
-                  </div>
-                </div>
-                <div class="caption" style="grid-column:1/-1">当前传输速率，不代表宽带上限
-                </div>
+              <div class="network-strip">
+                <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18Z"/></svg><span class="caption">当前网络</span><strong id="current-network">等待连接</strong></div>
+                <button class="linkbutton" id="manage-current">管理网络<svg viewBox="0 0 24 24" class="icon"><path d="m9 5 7 7-7 7"/></svg></button>
               </div>
-            </div>
-            <div class="network-strip">
-              <div><span class="caption">当前网络　</span><strong id="current-network">等待连接</strong>
-              </div>
-              <button class="linkbutton" id="manage-current">管理网络 →</button>
             </div>
             <div class="ledger-sheet">
               <div class="sectionhead">
                 <div>
                   <h2>最近 60 分钟</h2>
-                  <p class="caption">移动指针或按左右键，查看每分钟的用量</p>
+                  <p class="caption"><span id="live-note">等待记录</span></p>
                 </div>
                 <div class="legend"><span class="down"><i class="swatch"></i>下载</span><span class="up"><i class="swatch dash"></i>上传</span>
                 </div>
@@ -90,20 +92,22 @@
               <div class="plotpad">
                 <div class="plot" id="live-chart">
                 </div>
-                <p class="caption" id="live-note">等待记录</p>
+                <p class="chart-hint">移动指针或按左右键查看每分钟的用量</p>
               </div>
             </div>
+            <div class="speed-wrap">
             <div class="speed-band">
               <div>
-                <h3>上次测速</h3>
+                <h3 id="speed-heading">上次测速</h3>
                 <p class="caption" id="speed-result">尚未测速</p>
               </div>
               <div class="speed-scale" id="speed-scale"><span>🐢 &lt;10 Mbps</span><span>🚲 10–50</span><span>✈️ 50–100</span><span>🚀 ≥100</span>
               </div>
-              <button id="speed-open">测一下</button>
+              <button class="soft" id="speed-open">测速</button>
               <button id="speed-cancel" hidden>取消测速</button>
             </div>
-            <p class="footnote" id="speed-date">测速等级与当前流量分开显示，空闲不会降低等级。</p>
+            <p class="footnote" id="speed-date"></p>
+            </div>
           </section>
           <section id="history" hidden>
             <div class="head">
@@ -113,7 +117,7 @@
               </div>
               <div class="history-exports">
                 <a class="linkbutton" id="export-all" href="/export-minutes.csv" title="包含所有已保存月份和全部网络">导出全部分钟</a>
-                <a class="action" id="export" href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>导出所选月</a>
+                <a class="action primary" id="export" href="#"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>导出所选月</a>
               </div>
             </div>
             <div class="controls">
@@ -155,7 +159,7 @@
               <div class="plotpad">
                 <div class="plot" id="month-chart">
                 </div>
-                <div class="chart-tools"><span>用量 / 天 · 缺失日期不连线</span><span>点击图表或日期查看明细</span>
+                <div class="chart-tools"><span>用量 / 天 · 空白日期没有记录</span><span>点击图表或日期查看明细</span>
                 </div>
               </div>
               <div class="coverage"><span id="coverage-text"></span>
@@ -165,7 +169,7 @@
             </div>
             <div class="empty" id="month-empty" hidden><strong>这个月没有已保存的用量</strong>
               <p id="empty-reason"></p>
-              <button id="first-month">查看全部网络的最早记录</button>
+              <button id="first-month" class="soft">查看全部网络的最早记录</button>
             </div>
             <div class="lower" id="daily-section">
               <div>
@@ -201,10 +205,10 @@
             <div class="head">
               <div>
                 <h1>网络与分类</h1>
-                <p class="caption">普通 Wi-Fi 和手机热点分开记，下次连接继续沿用。</p>
+                <p class="caption">为已连接的网络设置名称和类型，下次连接时自动沿用。</p>
               </div>
             </div>
-            <div class="notice">手机热点也通过 Wi-Fi 连接。请选择实际类型，工具不会只凭无线接口猜测。
+            <div class="notice">手机热点也可以通过 Wi-Fi 连接。请把对应网络设为「手机热点」，方便单独统计。
             </div>
             <div class="network-list" id="network-list">
             </div>
@@ -232,7 +236,7 @@
                 <div class="cpu-trace">
                   <div class="trace-grid">
                     <div class="trace-axis"><span>100%</span><span>50%</span><span>0%</span>
-                    </div><svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="trace-fill" x2="0" y2="1"><stop stop-color="#c2edb7" stop-opacity=".42"/><stop offset="1" stop-color="#c2edb7" stop-opacity=".02"/></linearGradient></defs><path id="trace-area" fill="url(#trace-fill)"/><path id="trace-line" fill="none" stroke="#c2edb7" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><span id="trace-dot" hidden></span>
+                    </div><svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="trace-fill" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".21"/><stop offset="1" stop-color="var(--blue)" stop-opacity=".02"/></linearGradient></defs><path id="trace-area" fill="url(#trace-fill)"/><path id="trace-line" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><span id="trace-dot" hidden></span>
                     <p id="trace-note">等待第二次采样</p>
                   </div>
                   <div class="trace-labels"><span>60 秒前</span><span>30 秒前</span><span>现在</span>
@@ -287,7 +291,7 @@
             </div>
             <details class="device-info">
               <summary>这些数据怎么算？</summary>
-              <p>打开本页时才读取电脑状态。图中只保留当前页面最近 60 秒的 CPU 读数，切走就清空。硬件读数不会写入历史或导出文件。</p>
+              <p>本页仅在显示时刷新电脑状态。图中只保留当前页面最近 60 秒的 CPU 读数，切走就清空。硬件读数不会写入历史或导出文件。</p>
               <p id="device-method"></p>
               <p>CPU 按整机可用算力计算。电池功率只反映电池充入或放出的电量变化，无法代表整机耗电。设备未提供的读数显示为「—」。</p>
             </details>
@@ -310,9 +314,9 @@
       </form>
     </dialog>
     <dialog id="speed-dialog" aria-labelledby="speed-title">
-      <h2 id="speed-title">测速前，知道它会做什么。</h2>
+      <h2 id="speed-title">开始测速前确认流量消耗</h2>
       <p>一次测试约下载 16 MiB、上传 4 MiB，加上协议开销约 22 MB。它会连接 Cloudflare，对方可看到连接 IP。</p>
-      <p class="caption" style="margin-top:12px">只有点击“确认测速”后才开始。本次会消耗约 22 MB，可随时取消；手机热点请留意套餐用量。</p>
+      <p class="caption" style="margin-top:12px">只有点击“确认测速”后才开始。测试可随时取消。使用手机热点时请留意套餐余量。</p>
       <label style="display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:13px"><input type="checkbox" id="speed-consent" style="margin-top:5px">我同意本次连接 Cloudflare，并使用约 22 MB 流量</label>
       <div class="actions">
         <button id="speed-close" autofocus>暂不测速</button>

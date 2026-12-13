@@ -60,10 +60,11 @@ class SpeedCheck:
             raise TimeoutError('测速超时，请稍后重试')
 
     def run(self, key, token):
-        connection = self.connection_factory()
-        self.connection = connection
+        connection = None
         deadline = time.monotonic() + 55
         try:
+            connection = self.connection_factory()
+            self.connection = connection
             def transfer(size, upload=False):
                 self.guard(key, token, deadline)
                 started = time.monotonic()
@@ -106,7 +107,20 @@ class SpeedCheck:
             self.save(result, token)
             self.update(status='done', message='测速完成', result=result)
         except Exception as exc:
-            self.update(status='cancelled' if self.cancelled.is_set() or isinstance(exc, InterruptedError) else 'error', message='已取消，本次不评级' if self.cancelled.is_set() else str(exc)[:120])
+            # Never expose transport errors, paths or connection identifiers in the UI.
+            if self.cancelled.is_set():
+                reason, message = 'cancelled', '已取消测速'
+            elif isinstance(exc, InterruptedError):
+                reason, message = 'changed', '网络已切换，测速已停止'
+            elif isinstance(exc, TimeoutError):
+                reason, message = 'timeout', '测速超时，请稍后重试'
+            elif isinstance(exc, (OSError, http.client.HTTPException)):
+                reason, message = 'connection', '测速连接中断，请稍后重试'
+            else:
+                reason, message = 'failed', '测速未完成，请稍后重试'
+            status = 'cancelled' if reason in ('cancelled', 'changed') else 'error'
+            self.update(status=status, reason=reason, message=message)
         finally:
-            connection.close()
             self.connection = None
+            if connection is not None:
+                connection.close()

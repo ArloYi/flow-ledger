@@ -22,7 +22,9 @@ jobs:
       - run: python scripts/privacy_scan.py . --source
       - name: Compile native Mac shell and validate the optional device reader
         run: |
-          xcrun swiftc -typecheck platforms/macos/App.swift -framework AppKit -framework WebKit
+          xcrun swiftc -typecheck platforms/macos/Entry.swift platforms/macos/App.swift platforms/macos/MenuPanel.swift -framework AppKit -framework WebKit
+          xcrun swiftc -parse-as-library platforms/macos/MenuPanel.swift tests/MenuPanelTests.swift -o "$RUNNER_TEMP/MenuPanelTests"
+          "$RUNNER_TEMP/MenuPanelTests"
           xcrun clang -O2 -fobjc-arc -framework Foundation -framework IOKit platforms/macos/DeviceProbe.m -o "$RUNNER_TEMP/DeviceProbe"
           "$RUNNER_TEMP/DeviceProbe" | python -c "import json,sys; s=json.load(sys.stdin); assert s['cores'] > 0 and s['memory_total'] > 0"
   windows-install:

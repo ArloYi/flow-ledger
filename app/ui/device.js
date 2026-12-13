@@ -68,7 +68,7 @@ const computer = (() => {
     text('device-uptime', valid(s.uptime) ? (mac ? '累计运行 ' : '已运行 ') + uptime : '');
     plot(s);
 
-    const memory = s.memory_used / s.memory_total;
+    const memory = valid(s.memory_used) && s.memory_total ? s.memory_used / s.memory_total : NaN;
     value('device-memory', rounded(100 * memory), '%');
     bar('memory-fill', memory);
     text('memory-note', valid(memory) ? '已用 ' + gb(s.memory_used) + ' / ' + gb(s.memory_total) : '暂无内存读数');
@@ -87,7 +87,7 @@ const computer = (() => {
     const battery = valid(s.battery);
     text('battery-title', battery ? '电池电量' : '电源');
     value('device-power', s.battery, '%', s.ac ? '外接电源' : '—');
-    bar('battery-fill', s.battery / 100);
+    bar('battery-fill', battery ? s.battery / 100 : NaN);
     const energy = [];
     if (valid(s.battery_watts) && s.battery_watts !== 0)
       energy.push((s.battery_watts > 0 ? '充入 ' : '放电 ') + Math.abs(s.battery_watts).toFixed(1) + ' W');
@@ -98,7 +98,7 @@ const computer = (() => {
     if (s.low_power) energy.push('低电量模式');
     text('power-note', energy.join(' · ') || '暂无电池读数');
 
-    bar('disk-fill', 1 - s.disk_free / s.disk_total);
+    bar('disk-fill', valid(s.disk_free) && s.disk_total ? 1 - s.disk_free / s.disk_total : NaN);
     element('device-disk').replaceChildren(valid(s.disk_free) && s.disk_total ?
       field('可用', storage(s.disk_free) + ' / ' + storage(s.disk_total)) : '—');
     element('device-usage').replaceChildren(

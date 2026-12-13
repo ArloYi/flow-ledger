@@ -62,6 +62,23 @@ class SpeedTests(unittest.TestCase):
         check.start('home');check.worker.join(3)
         self.assertEqual(check.snapshot()['status'],'error');self.assertEqual(self.saved,[])
         self.assertEqual(len(self.connection.calls),1)
+    def test_transport_errors_do_not_leak_or_replace_results(self):
+        import ssl
+        for error, expected in [(ssl.SSLEOFError('TEST_PRIVATE_HOST'), 'connection'),
+                                (TimeoutError('TEST_PRIVATE_HOST'), 'timeout'),
+                                (ValueError('TEST_PRIVATE_HOST'), 'failed')]:
+            check = self.make()
+            def fail():
+                raise error
+            check.connection_factory = fail
+            check.start('home')
+            check.worker.join(3)
+            outcome = check.snapshot()
+            self.assertEqual(outcome['status'], 'error')
+            self.assertEqual(outcome['reason'], expected)
+            self.assertNotIn('TEST_PRIVATE_HOST', json.dumps(outcome))
+            self.assertEqual(self.saved, [])
+
     def test_duplicate_start_and_stale_identity(self):
         check=self.make()
         with self.assertRaises(ValueError):check.start('old-network')

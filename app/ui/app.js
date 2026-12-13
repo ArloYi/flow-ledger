@@ -29,12 +29,12 @@ function fmt(n) {
   }
   return n.toLocaleString('zh-CN', {maximumFractionDigits: i ? 2 : 0}) + ' ' + units[i]
 }
-function big(id, n) {
+function big(id, n, rate = false) {
   const text = fmt(n), parts = text.split(' '), el = $(id);
   el.replaceChildren(document.createTextNode(parts[0]));
   if (parts[1]) {
     let small = document.createElement('small');
-    small.textContent = parts[1];
+    small.textContent = parts[1] + (rate ? '/s' : '');
     el.append(small)
   }
 }
@@ -60,8 +60,6 @@ function show(name) {
   for (const n of ['overview', 'history', 'networks', 'device']) $(n).hidden = n !== name;
   document.querySelectorAll('[data-view]')
       .forEach(b => b.setAttribute('aria-current', b.dataset.view === name ? 'page' : 'false'));
-  $('breadcrumb').textContent = '流量手账 / ' +
-      ({overview: '概览', history: '历史记录', networks: '网络', device: '电脑状态'}[name]);
   if (name === 'history') loadMonth();
   else { monthRequest++; detailRequest++; error(''); }
   if (name === 'networks') renderNetworks();
@@ -71,43 +69,59 @@ document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => show(b.d
 $('to-history').onclick = () => show('history');
 $('manage-current').onclick = $('welcome-networks').onclick = () => show('networks');
 function lineChart(el, rows, labels) {
-  const width = 800, height = 160, left = 69, right = 790, top = 20, bottom = 137;
-  const usable = rows.filter(r => r && r.down !== null),
-        max = Math.max(1000, ...usable.flatMap(r => [r.down, r.up]));
-  const x = i => left + (right - left) * i / Math.max(1, rows.length - 1),
-        y = v => bottom - v / max * (bottom - top);
+  const width = el.clientWidth || 800, height = el.clientHeight || 180;
+  const left = width < 500 ? 61 : 72, right = width - 7, top = 12, bottom = height - 28;
+  // Very small transfers still need a visible trend. Keep byte ticks integral.
+  const peak = Math.max(0, ...rows.flatMap(r => r ? [r.down, r.up] : [0])) || 1000;
+  const step = 10 ** Math.floor(Math.log10(peak));
+  const ceiling = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].find(n => n * step >= peak) * step;
+  const max = Math.ceil(ceiling / 4) * 4;
+  const x = i => left + (right - left) * i / Math.max(1, rows.length - 1);
+  const y = v => bottom - v / max * (bottom - top);
+  const count = height >= 170 ? 4 : 2;
   let html = '';
-  for (let i = 0; i < 3; i++) {
-    let yy = top + (bottom - top) * i / 2;
-    html += `<line class="grid" x1="${left}" y1="${yy}" x2="${right}" y2="${yy}"/><text x="0" y="${
-        yy + 4}">${esc(fmt(max * (1 - i / 2)))}</text>`
+  for (let i = 0; i <= count; i++) {
+    const v = max * (1 - i / count), yy = y(v);
+    html += '<line class="grid" x1="' + left + '" y1="' + yy + '" x2="' + right + '" y2="' + yy +
+            '"/><text x="0" y="' + (yy + 4) + '">' + esc(fmt(v)) + '</text>';
   }
   for (const key of ['down', 'up']) {
-    let path = '', connected = false, circles = '';
+    const color = key === 'down' ? 'var(--green)' : 'var(--orange)';
+    const gradient = el.id + '-' + key;
+    html += '<defs><linearGradient id="' + gradient + '" x2="0" y2="1">' +
+      '<stop stop-color="' + color + '" stop-opacity=".15"/><stop offset="1" stop-color="' + color +
+      '" stop-opacity=".012"/></linearGradient></defs>';
+    const groups = [];
+    let group;
     rows.forEach((r, i) => {
-      if (!r || r[key] === null) {
-        connected = false;
-        return
-      }
-      if (r.gap) connected = false;
-      path += (connected ? 'L' : 'M') + x(i) + ' ' + y(r[key]) + ' ';
-      connected = true;
-      circles += `<circle cx="${x(i)}" cy="${y(r[key])}" r="${rows.length > 70 ? 1.4 : 2.3}" fill="${
-          key === 'down' ? 'var(--green)' : 'var(--orange)'}"/>`
+      if (!r || !Number.isFinite(r[key])) { group = null; return; }
+      if (!group || r.gap) { group = []; groups.push(group); }
+      group.push([x(i), y(r[key])]);
     });
-    html += `<path d="${path}" stroke="${key === 'down' ? 'var(--green)' : 'var(--orange)'}" ${
-        key === 'up' ? 'stroke-dasharray="5 5"' : ''}/>${circles}`
+    for (const points of groups) {
+      const last = points.at(-1);
+      if (points.length > 1) {
+        const line = 'M' + points.map(p => p.join(' ')).join('L');
+        html += '<path d="' + line + 'L' + last[0] + ' ' + bottom + 'L' + points[0][0] + ' ' + bottom +
+          'Z" fill="url(#' + gradient + ')"/><path class="series" d="' + line + '" stroke="' +
+          color + '"' + (key === 'up' ? ' stroke-dasharray="5 5"' : '') + '/>';
+      }
+      const markers = rows.length <= 31 ? points : [last];
+      for (const [cx, cy] of markers) {
+        const radius = rows.length <= 31 && points.length > 1 ? 3 : 4;
+        html += '<circle cx="' + cx + '" cy="' + cy + '" r="' + radius +
+          '" fill="' + color + '" stroke="white" stroke-width="1.4"/>';
+      }
+    }
   }
-  [0, Math.floor((rows.length - 1) / 2), rows.length - 1]
-      .filter(i => i >= 0)
-      .forEach(
-          i => html += `<text x="${x(i)}" y="159" text-anchor="${
-              i === 0                   ? 'start' :
-                  i === rows.length - 1 ? 'end' :
-                                          'middle'}">${esc(labels[i] || '')}</text>`);
-  el.innerHTML =
-      `<svg role="img" aria-label="下载与上传趋势，缺失日期断开；等价数值见下方明细" viewBox="0 0 ${
-          width} ${height}" preserveAspectRatio="none">${html}</svg>`;
+  const intervals = width >= 620 ? 6 : width >= 400 ? 4 : 2;
+  for (let i = 0; i <= intervals; i++) {
+    const j = Math.round(i / intervals * (rows.length - 1));
+    const anchor = i === 0 ? 'start' : i === intervals ? 'end' : 'middle';
+    html += '<text x="' + x(j) + '" y="' + (height - 4) + '" text-anchor="' + anchor + '">' +
+            esc(labels[j]) + '</text>';
+  }
+  el.innerHTML = '<svg aria-hidden="true" viewBox="0 0 ' + width + ' ' + height + '">' + html + '</svg>';
   enableInspection(el, rows, labels, left, right, width);
 }
 
@@ -177,7 +191,6 @@ function enableInspection(el, rows, labels, left, right, width) {
     else return;
     event.preventDefault();
   };
-  if (monthly) dismiss();
   inspect(Number(el.dataset.inspection ?? index), el.dataset.inspection !== undefined);
 }
 
@@ -194,6 +207,7 @@ async function loadMonth() {
   $('month-label').textContent = '读取 ' + month + '…';
   $('days').replaceChildren();
   for (const id of ['month-total', 'month-down', 'month-up', 'day-count']) $(id).textContent = '—';
+  delete $('month-chart').dataset.inspection;
   $('month-chart').replaceChildren();
   $('month-chart').hidden = true;
   $('month-sheet').hidden = true;
@@ -259,13 +273,16 @@ $('network-filter').onchange = e => {
 $('export').onclick = e => {
   if (!ledger || $('export').getAttribute('aria-disabled') === 'true') e.preventDefault()
 };
+function drawMonth() {
+  lineChart($('month-chart'), ledger.days, ledger.days.map(r => r.day.slice(8) + '日'));
+}
 function renderLedger() {
   const d = ledger, m = d.meta;
   $('month-label').textContent = d.month.replace('-', ' 年 ') + ' 月 · 已记录用量';
   const has = d.days.some(r => r.down !== null);
   big('month-total', has ? d.totals.total : null);
-  $('month-down').textContent = fmt(has ? d.totals.down : null);
-  $('month-up').textContent = fmt(has ? d.totals.up : null);
+  big('month-down', has ? d.totals.down : null);
+  big('month-up', has ? d.totals.up : null);
   $('history-range').textContent = m.earliest_day ?
       '已保存 ' + m.earliest_day + ' 至 ' + m.latest_day + ' · 不自动删除旧月份' :
       '还没有历史记录 · 运行后开始记账';
@@ -293,8 +310,8 @@ function renderLedger() {
           ...m.networks.map(n => new Option(n.name + ' · ' + (kinds[n.kind] || '未分类'), n.id)));
   $('network-filter').value = networkFilter;
   $('month-chart').hidden = !has;
-  if (has) lineChart($('month-chart'), d.days, d.days.map(r => r.day.slice(8) + '日'));
   $('month-sheet').hidden = !has;
+  if (has) drawMonth();
   $('daily-section').hidden = !has && d.days.every(r => r.status === 'before_recording' || r.status === 'future');
   $('coverage-text').textContent = '本月 ' + d.totals.recorded_days + ' 天有用量记录 · ' +
       d.totals.missing_days + ' 天未记录 · ' + d.totals.no_sample_days + ' 天无有效记录';
@@ -436,14 +453,25 @@ function renderNetworks() {
         '<div class="empty"><strong>等待识别第一个网络</strong><p>无法识别时仍记录总用量，暂存为未分类。无需填写 IP 或路由器地址。</p></div>';
     return
   }
-  for (const n of state.network_profiles) {
+  const connected = new Set(active.map(n => n.id));
+  const profiles = [...state.network_profiles].sort((a, b) =>
+    Number(connected.has(b.id)) - Number(connected.has(a.id)));
+  for (const n of profiles) {
     const row = document.createElement('div');
     row.className = 'network-row';
     const content = document.createElement('div'), title = document.createElement('h2'),
           note = document.createElement('small'), btn = document.createElement('button');
     title.textContent = n.name;
-    note.textContent = (kinds[n.kind] || '未分类') +
-        (active.some(a => a.id === n.id) ? ' · 当前连接' : ' · 已保存网络');
+    note.textContent = kinds[n.kind] || '未分类';
+    const icon = document.createElement('div');
+    icon.className = 'kind-icon ' + n.kind;
+    icon.setAttribute('aria-hidden', 'true');
+    const glyph = n.kind === 'wifi' ? '[data-view="networks"] .icon' : '.network-strip .icon';
+    icon.append(document.querySelector(glyph).cloneNode(true));
+    if (n.kind === 'hotspot') {
+      icon.innerHTML = '<svg class="icon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg>';
+    }
+    btn.className = 'soft';
     btn.textContent = '编辑';
     btn.setAttribute('aria-label', '编辑 ' + n.name);
     btn.onclick = () => {
@@ -454,7 +482,14 @@ function renderNetworks() {
       $('network-dialog').showModal()
     };
     content.append(title, note);
-    row.append(content, btn);
+    row.append(icon, content);
+    if (connected.has(n.id)) {
+      const tag = document.createElement('span');
+      tag.className = 'online';
+      tag.textContent = '当前连接';
+      row.append(tag);
+    }
+    row.append(btn);
     $('network-list').append(row)
   }
 }
@@ -480,25 +515,59 @@ $('network-form').onsubmit = async e => {
     b.disabled = false
   }
 };
+function updateStatus(data, disconnected = false) {
+  const label = disconnected ? '本地服务未连接' : data.demo ? '样例模式' :
+    data.error ? '采集异常' : data.updated ? '正在记录' : '等待首次采样';
+  const status = $('status');
+  if (status.textContent !== label) status.textContent = label;
+  status.dataset.mode = disconnected || data.error ? 'error' : data.updated && !data.demo ? 'live' : 'idle';
+  const time = Date.parse(data.updated);
+  $('updated').textContent = Number.isFinite(time) ?
+    '最近采样 ' + new Date(time).toLocaleTimeString('zh-CN', {hour12: false}) : '';
+}
+
+function drawTotal(today) {
+  const down = today?.down || 0, up = today?.up || 0, total = down + up;
+  big('today-total', today ? total : null);
+  const split = $('today-split');
+  if (today) {
+    split.innerHTML = '<span class="down">下载 ' + fmt(down) + '</span><span class="up">上传 ' + fmt(up) + '</span>';
+  } else split.textContent = '等待首次有效采样';
+  const length = Math.PI * 90;
+  for (const [id, value] of [['ratio-down', down], ['ratio-up', up]]) {
+    const arc = total ? length * value / total : 0;
+    const gap = Math.min(arc * .15, down && up ? 4 : 0);
+    const circle = $(id);
+    circle.setAttribute('stroke-dasharray', (arc - gap) + ' ' + (length - arc + gap));
+    circle.setAttribute('stroke-dashoffset', (id === 'ratio-up' ? arc : 0) - gap / 2);
+  }
+}
+
 function render() {
   const today = state.days.find(r => r.day === state.today),
         validToday = !!today && (today.down + today.up > 0 || state.today_samples > 0),
         last = state.points.length > 1 && !state.error ? state.points.at(-1) : null;
   $('demo').hidden = !state.demo;
-  $('status').textContent = state.demo ? '样例模式 · 不采集真实流量' :
-      state.error                      ? '采集异常' :
-      state.updated                    ? '正在记录' :
-                                         '等待首次采样';
-  $('today-label').textContent = state.today + ' · 本机时区';
-  big('today-total', validToday ? today.down + today.up : null);
-  $('today-split').textContent =
-      validToday ? '下载 ' + fmt(today.down) + '　/　上传 ' + fmt(today.up) : '首次有效采样后开始显示';
+  updateStatus(state);
+  $('today-label').textContent = new Date(state.today + 'T12:00:00').toLocaleDateString('zh-CN',
+    {year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'});
+  drawTotal(validToday ? today : null);
   $('welcome').hidden = validToday || state.has_usage;
-  $('live-down').textContent = last ? fmt(last.down) + '/s' : '—';
-  $('live-up').textContent = last ? fmt(last.up) + '/s' : '—';
+  big('live-down', last?.down, true);
+  big('live-up', last?.up, true);
   $('current-network').textContent =
       (state.active_networks || []).map(n => n.name + ' · ' + (kinds[n.kind] || '未分类')).join(' / ') ||
       '暂无可识别连接';
+  if (view === 'overview') drawLiveChart();
+  renderSpeed();
+  const sig = JSON.stringify([state.network_profiles, state.active_networks]);
+  if (sig !== netSignature) {
+    netSignature = sig;
+    renderNetworks()
+  }
+}
+
+function drawLiveChart() {
   const mins = state.minutes || [];
   const end = Math.floor(Date.now() / 60000) * 60, map = new Map(mins.map(r => [r.stamp, r])),
         rows = Array.from({length: 60}, (_, i) => map.get(end - (59 - i) * 60) || null),
@@ -507,36 +576,49 @@ function render() {
             (_, i) =>
                 new Date((end - (59 - i) * 60) * 1000)
                     .toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit', hour12: false}));
-  if (view === 'overview') lineChart($('live-chart'), rows, labels);
-  $('live-note').textContent = mins.length ?
-      `${mins.length} 分钟有记录 · 空白表示没有采样` :
-      '还没有分钟记录。采集开始后会显示曲线。';
+  lineChart($('live-chart'), rows, labels);
+  const recorded = rows.filter(Boolean).length;
+  $('live-note').textContent = recorded ?
+    labels[0] + ' – ' + labels.at(-1) + (recorded < 60 ? ' · 空白时段未采样' : ' · 每分钟用量') :
+    '采集开始后会显示曲线';
+}
+
+function renderSpeed() {
   const task = state.speed_check || {}, running = task.status === 'running';
   $('speed-cancel').hidden = !running;
   $('speed-open').disabled = running || !!state.error || state.active_networks?.length !== 1 ||
       state.active_networks?.[0]?.id === 'unknown';
-  $('speed-open').textContent = running ? '测速中…' : '测一下';
+  $('speed-open').hidden = running;
   const current = state.active_networks?.[0],
         result = state.speed_results?.find(r => r.network_id === current?.id);
+  $('speed-heading').textContent = running ? '正在测速' : result ? '上次测速' : '网络测速';
+  $('speed-open').textContent = result ? '重新测速' : '开始测速';
   $('speed-result').textContent =
       result ? '↓ ' + result.down.toFixed(1) + ' Mbps　↑ ' + result.up.toFixed(1) + ' Mbps' : '尚未测速';
   $('speed-date').textContent = result ? '测试于 ' + new Date(result.stamp).toLocaleString('zh-CN') +
           ' · Cloudflare · 下载速度决定等级' :
                                          '测速等级与当前流量分开显示，空闲不会降低等级。';
-  if (running) $('speed-result').textContent = (task.message || '测速中') + ' · ' + fmt(task.bytes || 0);
-  if (['error', 'cancelled'].includes(task.status))
-    $('speed-date').textContent = (task.message || '测速结束') + '。保留上次成功结果。';
-  const grade = !result ? -1 : result.down < 10 ? 0 : result.down < 50 ? 1 : result.down < 100 ? 2 : 3;
+  if (running) {
+    $('speed-result').textContent = (task.message || '测速中') + ' · ' + fmt(task.bytes || 0);
+    $('speed-date').textContent = '本次测速结束后更新等级';
+  } else if ($('speed-open').disabled && !result) {
+    $('speed-date').textContent = '连接到一个可识别的网络后即可测速';
+  }
+  const relevant = !task.network_id || task.network_id === current?.id;
+  const failed = task.status === 'error' && relevant;
+  $('speed-date').classList.toggle('failed', failed);
+  if (relevant && (failed || task.status === 'cancelled')) {
+    const reason = {cancelled: '已取消测速', changed: '网络已切换，测速已停止',
+      timeout: '测速超时，请稍后重试', connection: '测速连接中断，请稍后重试'};
+    const fallback = failed ? '测速未完成，请稍后重试' : '已取消测速';
+    $('speed-date').textContent = (reason[task.reason] || fallback) + (result ? '。已保留上次结果。' : '。');
+  }
+  const grade = running || !result ? -1 : result.down < 10 ? 0 : result.down < 50 ? 1 : result.down < 100 ? 2 : 3;
   document.querySelectorAll('#speed-scale span').forEach((item, i) => {
     item.classList.toggle('active', i === grade);
     item.classList.toggle('reached', i <= grade);
     item.setAttribute('aria-current', i === grade ? 'true' : 'false');
   });
-  const sig = JSON.stringify([state.network_profiles, state.active_networks]);
-  if (sig !== netSignature) {
-    netSignature = sig;
-    renderNetworks()
-  }
 }
 let nextPoll, pendingPoll, pollRevision = 0;
 async function poll(token) {
@@ -553,12 +635,12 @@ async function poll(token) {
       state = data;
       render();
     } else {
-      $('status').textContent = data.error ? '采集异常' : data.updated ? '正在记录' : '等待首次采样';
+      updateStatus(data);
     }
     error(data.error || '', 'service');
   } catch {
     if (token !== pollRevision) return;
-    $('status').textContent = '本地服务未连接';
+    updateStatus({}, true);
     error('本地服务没有回应。记录不会因此被清空，请重新打开工具。', 'service');
   } finally {
     clearTimeout(timeout);
@@ -572,6 +654,15 @@ function syncPage() {
   computer.sync();
   poll(pollRevision);
 }
+const chartResize = new ResizeObserver(entries => {
+  for (const {target, contentRect} of entries) {
+    if (!contentRect.width || document.hidden || window.ledgerWindowHidden) continue;
+    if (view === 'history' && ledger && target.id === 'month-chart') drawMonth();
+    if (view === 'overview' && state && target.id === 'live-chart') drawLiveChart();
+  }
+});
+chartResize.observe($('live-chart'));
+chartResize.observe($('month-chart'));
 document.addEventListener('visibilitychange', syncPage);
 window.addEventListener('ledger-visibility', syncPage);
 syncPage();
