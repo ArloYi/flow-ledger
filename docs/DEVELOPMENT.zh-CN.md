@@ -2,16 +2,29 @@
 
 # 开发和验证
 
-项目不需要 npm 或 pip 依赖。核心为 Python 标准库，Mac 外壳为 Swift/AppKit，Windows 外壳和安装器为 Go/Win32。
+项目不需要 npm 或 pip 依赖。核心为 Python 标准库，Mac 外壳为 Swift/AppKit + Objective-C，Windows 外壳和安装器为 Go/Win32。
 
 运行测试（需要 Python 3.9+）：
 
 ```sh
 python3 scripts/test.py
+node tests/test_speed_consent.cjs
+node --check app/ui/app.js
+node --check app/ui/device.js
 python3 scripts/privacy_scan.py . --source
 ```
 
-Mac 环境执行 24 项核心与布局测试；Windows 跳过 Mac 专属采集夹具与 POSIX 父进程测试，另外通过 Actions 构建并执行安装、随包运行时启动、卸载检查。上述自动检查不代表真实手机热点切换、跨午夜或多个 VPN 组合已验证。
+应用运行时不依赖 Node。界面检查使用 Node 20 或更新版本。Mac 测试覆盖记账、日期和网络边界、失败回滚、限流测速、硬件读数与导出。Windows 跳过 Mac 专属测试，并在 CI 中用安装和覆盖升级检查、随包采集与 CPU 读数自检、卸载和数据保留检查补足。真实热点切换和不同厂商传感器仍需要相应硬件。
+
+## 离线容量测试
+
+以下命令会在临时目录生成虚构账本，完成后清理。不接触用户数据库，不访问测速网站。3,600 天的临时库约占 287 MB。每轮统计 Python 查询和 JSON 编码的中位数、95 分位与最大耗时，另计首批 CSV 和全部导出的耗时。数据不包括窗口绘制、网络请求与文件落盘。
+
+```sh
+python3 scripts/benchmark.py --days 36 --samples 200 --rounds 3 --export --legacy-poll
+python3 scripts/benchmark.py --days 360 --samples 200 --rounds 3 --export
+python3 scripts/benchmark.py --days 3600 --samples 200 --rounds 3 --export
+```
 
 ## 构建 Mac
 
@@ -41,6 +54,12 @@ Windows 使用 `GetIfTable2` 的硬件接口累计字节计数；路由与邻居
 
 ```sh
 python3 app/core/server.py --open --data-dir .data
+```
+
+Mac 的电脑状态页依赖独立读取程序。源码调试时可先运行以下命令，再启动服务。使用应用安装包时无需另行编译。
+
+```sh
+xcrun clang -O2 -fobjc-arc -framework Foundation -framework IOKit platforms/macos/DeviceProbe.m -o app/core/DeviceProbe
 ```
 
 需要 Mac 或 Windows 的真实网卡接口。使用该开发模式只启动本地采集与浏览器页面，不包含原生托盘。不要把 `.data` 或本机导出记录提交到仓库。

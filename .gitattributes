@@ -1,0 +1,10 @@
+# Match release payload bytes across Windows and macOS checkouts.
+*.py text eol=lf
+*.go text eol=lf
+*.mod text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.png binary
+LICENSE text eol=lf
+third_party/** -text

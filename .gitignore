@@ -15,3 +15,7 @@ backups/
 *.dmg
 *-Setup.exe
 *-portable.zip
+
+local-backups/
+LOCAL-UPGRADE.md
+app/core/DeviceProbe

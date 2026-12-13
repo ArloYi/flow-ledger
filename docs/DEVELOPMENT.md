@@ -2,7 +2,7 @@
 
 **English** | [简体中文](DEVELOPMENT.zh-CN.md)
 
-No npm or pip packages are required. The shared core uses the Python standard library, the Mac shell uses Swift/AppKit, and the Windows shell and installer use Go/Win32.
+No npm or pip packages are required. The shared core uses the Python standard library, the Mac shell uses Swift/AppKit + Objective-C, and the Windows shell and installer use Go/Win32.
 
 ## Tests
 
@@ -10,10 +10,23 @@ With Python 3.9 or later:
 
 ```sh
 python3 scripts/test.py
+node tests/test_speed_consent.cjs
+node --check app/ui/app.js
+node --check app/ui/device.js
 python3 scripts/privacy_scan.py . --source
 ```
 
-The Mac test suite covers 24 accounting, network-boundary, speed-test and native-structure checks. Windows skips Mac-specific fixtures and the POSIX parent-process test; its CI job builds and exercises installation, the bundled runtime/native collector, and uninstallation. These checks do not establish real hotspot handovers, midnight transitions or every VPN combination.
+Node 20 or later is needed only for the interface checks. The suite covers accounting, fault recovery, network changes, calendar boundaries, consent, streaming downloads and optional sensors. Windows skips Mac-specific fixtures. CI exercises Windows install, upgrade, bundled collection, CPU sampling, uninstall and data preservation. Physical hotspot handovers and vendor-specific sensors still need testing on corresponding hardware.
+
+## Offline capacity test
+
+These commands create disposable synthetic ledgers. They never open a user's records or initiate a speed test. The 3,600-day case needs about 287 MB of temporary database space. Each round reports median, p95 and peak time for the Python query and JSON encoding. CSV time to first chunk and full generation are reported separately. Timings exclude browser rendering, transport and saving the download.
+
+```sh
+python3 scripts/benchmark.py --days 36 --samples 200 --rounds 3 --export --legacy-poll
+python3 scripts/benchmark.py --days 360 --samples 200 --rounds 3 --export
+python3 scripts/benchmark.py --days 3600 --samples 200 --rounds 3 --export
+```
 
 ## Build for Mac
 
@@ -43,6 +56,12 @@ Windows collection uses `GetIfTable2` hardware adapter byte counters, plus routi
 
 ```sh
 python3 app/core/server.py --open --data-dir .data
+```
+
+For computer status in Mac source mode, compile the reader before starting the service. The packaged app includes it.
+
+```sh
+xcrun clang -O2 -fobjc-arc -framework Foundation -framework IOKit platforms/macos/DeviceProbe.m -o app/core/DeviceProbe
 ```
 
 Requires physical adapter access on Mac or Windows. This mode starts collection and a browser page, without the native tray shell. Do not commit `.data` or exported personal records.

@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
     var status: NSStatusItem!
     var window: NSWindow!
     var web: WKWebView!
@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var upItem = NSMenuItem(title: "上传：等待采样", action: nil, keyEquivalent: "")
     var todayItem = NSMenuItem(title: "今日已记录：等待采样", action: nil, keyEquivalent: "")
     var stateItem = NSMenuItem(title: "正在启动采集…", action: nil, keyEquivalent: "")
+    var polling = false
     var starting = true
     var buffer = ""
     let dataDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/流量手账")
@@ -64,6 +65,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             button.isBordered = false
             button.alignment = .left
             button.font = .systemFont(ofSize: 13)
+            if action == #selector(showWindow) {
+                let badge = NSImage(size: NSSize(width: 34, height: 16), flipped: false) { rect in
+                    NSColor.systemGreen.withAlphaComponent(0.16).setFill()
+                    NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
+                    let text = NSAttributedString(string: "NEW", attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.systemGreen])
+                    let size = text.size()
+                    text.draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2))
+                    return true
+                }
+                let attachment = NSTextAttachment()
+                attachment.image = badge
+                attachment.bounds = NSRect(x: 0, y: -3, width: 34, height: 16)
+                let label = NSMutableAttributedString(string: title + "  ", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])
+                label.append(NSAttributedString(attachment: attachment))
+                button.attributedTitle = label
+                button.setAccessibilityLabel("打开流量手账，新版")
+            }
             stack.addArrangedSubview(button)
             button.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             button.heightAnchor.constraint(equalToConstant: 27).isActive = true
@@ -123,12 +141,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "流量手账"
-        window.minSize = NSSize(width: 380, height: 540)
+        window.minSize = NSSize(width: 850, height: 620)
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.backgroundColor = NSColor(red: 0.965, green: 0.961, blue: 0.937, alpha: 1)
-        window.setFrameAutosaveName("NetworkMeterV2")
+        window.setFrameAutosaveName("NetworkMeterV3")
         window.contentView = web
         window.center()
     }
@@ -180,7 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard starting, let match = buffer.range(of: #"http://127\.0\.0\.1:\d+"#, options: .regularExpression), let url = URL(string: String(buffer[match])) else { return }
         starting = false
         baseURL = url
-        if !CommandLine.arguments.contains("--background") { showWindow() }
+        if window.isVisible || !CommandLine.arguments.contains("--background") { showWindow() }
         poll()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
     }
@@ -194,11 +213,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func poll() {
-        guard let url = baseURL?.appendingPathComponent("api/stats") else { return }
+        guard !polling, let url = baseURL?.appendingPathComponent("api/tray") else { return }
+        polling = true
         var request = URLRequest(url: url)
         request.timeoutInterval = 4
         URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
             guard let self = self else { return }
+            defer { DispatchQueue.main.async { self.polling = false } }
             guard let data = data, error == nil, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 DispatchQueue.main.async { self.status.button?.title = "⇅ 连接中断"; self.stateItem.title = "无法连接采集程序"; self.refreshPopover() }
                 return
@@ -232,35 +253,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }.resume()
     }
 
+    func tellPage(hidden: Bool) {
+        guard web.url != nil else { return }
+        web.evaluateJavaScript("window.ledgerWindowHidden = \(hidden); window.dispatchEvent(new Event('ledger-visibility'));", completionHandler: nil)
+    }
+
+    func windowWillClose(_ notification: Notification) { tellPage(hidden: true) }
+    func windowDidMiniaturize(_ notification: Notification) { tellPage(hidden: true) }
+    func windowDidDeminiaturize(_ notification: Notification) { tellPage(hidden: false) }
+
     @objc func showWindow() {
         popover.close()
         NSApp.activate(ignoringOtherApps: true)
         if web.url == nil, let url = baseURL { web.load(URLRequest(url: url)) }
         window.makeKeyAndOrderFront(nil)
+        tellPage(hidden: false)
     }
     @objc func openData() { popover.close(); NSWorkspace.shared.open(dataDir) }
     @objc func quit() { NSApp.terminate(nil) }
     @objc func exportCSV() { saveCSV(path: "export-minutes.csv") }
     func saveCSV(path: String) {
         popover.close()
-        guard let url = baseURL?.appendingPathComponent(path) else { return }
+        guard let base = baseURL, let url = URL(string: path, relativeTo: base)?.absoluteURL, url.host == base.host, url.port == base.port else { return }
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSSavePanel()
         panel.nameFieldStringValue = path == "export-minutes.csv" ? "网络流量分钟记录.csv" : "网络流量每日汇总.csv"
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let destination = panel.url else { return }
-        URLSession.shared.dataTask(with: url) { [weak self] data, response, error in
-            guard let data = data, error == nil, (response as? HTTPURLResponse)?.statusCode == 200 else {
+        URLSession.shared.downloadTask(with: url) { [weak self] temporary, response, error in
+            guard let temporary, error == nil, (response as? HTTPURLResponse)?.statusCode == 200 else {
                 DispatchQueue.main.async { self?.fail("导出失败，请确认采集程序仍在运行。") }; return
             }
-            do { try data.write(to: destination, options: .atomic) }
+            do {
+                let files = FileManager.default
+                let staged = destination.deletingLastPathComponent().appendingPathComponent("." + UUID().uuidString)
+                defer { try? files.removeItem(at: staged) }
+                try files.copyItem(at: temporary, to: staged)
+                if files.fileExists(atPath: destination.path) {
+                    _ = try files.replaceItemAt(destination, withItemAt: staged)
+                } else {
+                    try files.moveItem(at: staged, to: destination)
+                }
+            }
             catch { DispatchQueue.main.async { self?.fail("无法保存 CSV：\(error.localizedDescription)") } }
         }.resume()
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if let path = action.request.url?.path, ["/export.csv", "/export-minutes.csv"].contains(path) { decisionHandler(.cancel); saveCSV(path: String(path.dropFirst())); return }
-        if action.request.url?.absoluteString == "https://test.ustc.edu.cn/", action.navigationType == .linkActivated { NSWorkspace.shared.open(action.request.url!); decisionHandler(.cancel); return }
-        guard action.request.url?.host == "127.0.0.1" else { decisionHandler(.cancel); return }
+        guard let url = action.request.url, let base = baseURL, url.scheme == "http", url.host == "127.0.0.1", url.port == base.port else { decisionHandler(.cancel); return }
+        if ["/export.csv", "/export-minutes.csv", "/export-ledger.csv"].contains(url.path) {
+            decisionHandler(.cancel)
+            saveCSV(path: url.path + (url.query.map { "?" + $0 } ?? ""))
+            return
+        }
         decisionHandler(.allow)
     }
     func fail(_ message: String) {
