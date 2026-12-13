@@ -48,7 +48,7 @@ python3 scripts/fetch_runtime.py windows --dest .build/windows
 python3 scripts/build_windows.py --runtime .build/windows --icon docs/icon.png
 ```
 
-Outputs an x64 Setup EXE and portable ZIP. Both use the same verified Python embeddable runtime and shared core. The installer embeds the ZIP and never reads the developer's database or settings.
+Outputs an x64 Setup EXE and portable ZIP. Windows package names and the installer read the version from `platforms/windows/VERSION`. On Windows, run `go test -v ./...` in `platforms/windows` to check the native quick panel. Both use the same verified Python embeddable runtime and shared core. The installer embeds the ZIP and never reads the developer's database or settings.
 
 Windows collection uses `GetIfTable2` hardware adapter byte counters, plus routing and neighbor tables for gateway identity. IPv6-only or unavailable gateway identities remain unclassified. The tray uses Win32 APIs; the window uses Edge app mode.
 

@@ -50,6 +50,8 @@ python3 scripts/build_windows.py --runtime .build/windows --icon docs/icon.png
 
 Windows 使用 `GetIfTable2` 的硬件接口累计字节计数；路由与邻居表识别网关。IPv6-only 或网关地址不可取得时保留“未分类”，不猜热点类型。原生托盘通过 Win32 API 实现，主界面由系统 Edge 应用窗口承载。
 
+Windows 打包脚本和安装器从 `platforms/windows/VERSION` 读取版本。在 Windows 上进入 `platforms/windows` 运行 `go test -v ./...`，检查托盘快速面板。
+
 ## 本地源码运行
 
 ```sh

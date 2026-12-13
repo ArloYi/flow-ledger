@@ -14,9 +14,9 @@ To uninstall, disable login startup, quit the app and move it to Trash. History 
 
 ## Windows
 
-Requires Windows 10/11 x64. Run `FlowLedger-2.1.0-Windows-x64-Setup.exe` and confirm installation. It installs into `%LOCALAPPDATA%\Programs\FlowLedger`, creates desktop and Start menu shortcuts named Flow Ledger, and registers an uninstall entry in Windows Settings. No administrator access or separate Python installation is needed.
+Requires Windows 10/11 x64. Run `FlowLedger-2.1.2-Windows-x64-Setup.exe` and confirm installation. It installs into `%LOCALAPPDATA%\Programs\FlowLedger`, creates desktop and Start menu shortcuts named Flow Ledger, and registers an uninstall entry in Windows Settings. No administrator access or separate Python installation is needed.
 
-The app runs in the system tray. Left-click to open the window; right-click for its menu. The login-startup option uses the current user's Startup folder and is disabled by default on first installation.
+The app runs in the system tray. Click the tray icon to check CPU, memory, available system thermal zone readings and recent transfer rates. Move away or press Esc to dismiss the panel. Choose **打开流量手账** or press Enter to open the main window. Right-click the tray icon for the app menu. The login-startup option uses the current user's Startup folder and is disabled by default on first installation.
 
 The window uses system Edge in app mode or falls back to your default browser. It connects only to the app's randomly assigned `127.0.0.1` port. Collection continues when the browser window is closed.
 

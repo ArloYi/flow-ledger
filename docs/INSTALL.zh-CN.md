@@ -14,9 +14,9 @@ Mac 2.1.2 点菜单栏顶部的累计流量，直接查看 CPU 使用率、内�
 
 ## Windows
 
-需要 Windows 10/11 x64。运行 `FlowLedger-2.1.0-Windows-x64-Setup.exe`，确认后安装到当前用户的 `%LOCALAPPDATA%\Programs\FlowLedger`，创建名为 Flow Ledger 的桌面与开始菜单入口，并注册到 Windows“已安装的应用”。无需管理员权限，也无需另装 Python。
+需要 Windows 10/11 x64。运行 `FlowLedger-2.1.2-Windows-x64-Setup.exe`，确认后安装到当前用户的 `%LOCALAPPDATA%\Programs\FlowLedger`，创建名为 Flow Ledger 的桌面与开始菜单入口，并注册到 Windows“已安装的应用”。无需管理员权限，也无需另装 Python。
 
-应用启动后出现在托盘，左键打开界面、右键打开菜单；“登录 Windows 后自动记录”通过当前用户启动文件夹快捷方式控制。首次安装默认不开启自启。
+应用启动后出现在系统托盘。单击图标可看 CPU、内存、系统温区和近期网速。移开鼠标或按 Esc 收起。点「打开流量手账」或按 Enter 进入主窗口。右键打开菜单。“登录 Windows 后自动记录”通过当前用户启动文件夹快捷方式控制。首次安装默认不开启自启。
 
 主窗口优先使用系统 Edge 独立窗口，没有 Edge 时用默认浏览器。浏览器只访问随机端口的 `127.0.0.1` 本地界面，采集不依赖页面打开。
 
