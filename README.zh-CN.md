@@ -1,53 +1,44 @@
 # 流量手账 · Flow Ledger
 
-[English](README.md) | **简体中文**
+[English](README.md) · **简体中文**
 
-一个安静待在菜单栏或系统托盘里的网络用量工具：看看今天用了多少流量、分别记住 Wi-Fi 和手机热点，再按需测一次网速。
+今天用了多少流量，哪一分钟下载最多，手机热点用了多少？在 Mac 菜单栏或 Windows 托盘打开流量手账，就能查看这些记录和电脑当前的负载。
 
-**[下载安装包](https://github.com/ArloYi/flow-ledger/releases/tag/v1.5.0-beta.1)** · [安装与卸载](docs/INSTALL.zh-CN.md) · [隐私说明](docs/PRIVACY.zh-CN.md) · [开发与验证](docs/DEVELOPMENT.zh-CN.md)
+**[下载 2.1.0](https://github.com/ArloYi/flow-ledger/releases/tag/v2.1.0)** · [安装与升级](docs/INSTALL.zh-CN.md) · [隐私说明](docs/PRIVACY.zh-CN.md) · [开发与验证](docs/DEVELOPMENT.zh-CN.md)
 
-这是 **1.5 预览版**。安装包自带 Python 运行环境，不需要用户另装开发工具。应用尚无发布者数字签名或 macOS 公证，系统可能阻止运行或显示未知发布者。
+![今日概览中选中具体分钟，查看上传和下载](docs/overview.png)
 
-| 平台 | 包 | 状态 |
-|---|---|---|
-| macOS 13+，Apple Silicon | `.dmg`，拖入 Applications | 本机构建与采集验证；Intel Mac 尚未提供 |
-| Windows 10/11，x64 | `Setup.exe`，另提供便携 ZIP | 跨平台实现与安装包已构建；Windows 自动检查见 Actions，真实 Wi-Fi/热点切换仍待验收 |
+*应用界面为简体中文。本文截图使用虚构名称和模拟数据。*
 
-## 能做什么
+## 安装包
 
-- **今日用了多少**：下载与上传合计；Mac 菜单栏只占一小块，保留一位小数 G。Windows 托盘悬停显示今日总用量。
-- **每分钟的变化**：上传、下载两条线共用刻度，查看指定分钟和历史，导出 CSV。
-- **Wi-Fi 与热点分账**：识别到一个网络后，可给它命名并选择类型；下次沿用。无法确定归属的用量会保留为未分类。
-- **一眼看懂速度档位**：🐢 → 🚲 → ✈️ → 🚀 分布在横向等级尺上，标记上次测速的位置；上下行数值与完整测试时间可查。
-- **后台安静记录**：关闭主窗口仍继续记录，退出托盘/菜单栏则停止。登录启动可在菜单中开启或关闭。
+| 系统 | 下载 |
+| --- | --- |
+| macOS 13 及以上，Apple 芯片 | [DMG 安装包](https://github.com/ArloYi/flow-ledger/releases/download/v2.1.0/FlowLedger-2.1.0-macOS-arm64.dmg) |
+| Windows 10 或 11，x64 | [安装程序](https://github.com/ArloYi/flow-ledger/releases/download/v2.1.0/FlowLedger-2.1.0-Windows-x64-Setup.exe) · [便携 ZIP](https://github.com/ArloYi/flow-ledger/releases/download/v2.1.0/FlowLedger-2.1.0-Windows-x64-portable.zip) |
 
-## 使用方式
+安装包自带运行环境，无需安装开发工具或注册账号。Mac 包采用本地签名，未经 Apple 公证。Windows 包无发布者签名。系统可能提示或阻止运行。下载后可[核对 SHA-256](https://github.com/ArloYi/flow-ledger/releases/download/v2.1.0/SHA256SUMS.txt)。
 
-安装后打开应用。第一次遇到网络时，在“设置网络类型”里选择普通 Wi-Fi、手机热点或其他。热点同样可能通过 Wi-Fi 接入，因此不会只按无线接口自动判断手机热点。
+## 第一次使用
 
-“重测”需要再次确认：每次下载 16 MiB、上传 4 MiB，加协议开销约 22 MB，可取消。它使用 Cloudflare 节点，能反映当前路径的轻量吞吐估计；不会后台自动测速。空闲时流量很小，也不会让上次测速等级降低。
+1. **看今天的流量**。Mac 菜单栏的 `1.2G` 代表今天累计下载和上传的总量。Windows 可悬停在托盘图标上查看。进入「概览」，移动指针或聚焦折线图后按左右键，读到每分钟的数据。
+2. **区分 Wi-Fi 和手机热点**。打开「网络 → 编辑」，为识别出的网络命名并选择类型。下次连接会沿用分类，切换期间和无法识别的流量单列。
+3. **查上上个月**。打开「历史记录 → 月份导航 → 上上月」。选中日期后可展开分钟记录。导出所选月会沿用网络筛选，导出全部分钟包含所有已保存月份和全部网络。没有记录的日期会与实测 0 B 区分。
+4. **看电脑状态**。查看 CPU 使用率和最近 60 秒曲线、内存、磁盘空间、温度与电池。应用自身占用统计主程序与采集服务，不含浏览器。切走页面就停止读取硬件状态。
 
-Windows 主窗口使用系统 Edge 的独立应用窗口；没有 Edge 时打开默认浏览器。托盘程序、采集程序和本机数据独立于浏览器页面。
+![电脑状态显示 CPU 曲线、内存、芯片温度和电池读数](docs/computer.png)
 
-## 准确性边界
+受支持的 Mac 显示可读取的芯片测点最高温和系统热状态。Windows 显示系统提供的温区读数，测点可能位于主板等部件。无法获取的项目显示「—」。电池功率只反映充入或放出的功率，无法推算整机耗电。
 
-统计物理 Wi-Fi/有线网卡，包含局域网传输和物理链路上的 VPN 开销，排除常见虚拟接口以避免重复。**这不是运营商账单**。工具未运行期间不补算，休眠或切换边界无法精确归属时会标记。Mac 与 Windows 都需要真实切换、不同硬件和长时运行的进一步验证。
+## 记录与隐私
 
-速度等级采用本工具的分档，非行业标准；短样本可能低估高速宽带，延迟是 HTTP 节点响应而非游戏 ping。
+- 关闭窗口后继续记录，退出菜单栏或托盘应用后停止。可在菜单中设置登录后自动记录。
+- 统计物理网卡的字节变化，包含局域网传输和 VPN 在物理链路上的开销，可能与运营商账单不同。应用未运行时无法补算。旧版只有日汇总的日期会保留原值。
+- 流量和电脑状态留在本机。只有单独确认后才会连接 Cloudflare 测速，每次约下载 16 MiB、上传 4 MiB，含协议开销约 22 MB。可以取消。速度档位显示当前网络上次成功的测试结果，短时测试可能低估高速宽带。
+- 提交公开问题时，请勿附上真实网络名称、标识、数据库、日志、私人截图或导出文件。详见[隐私说明](docs/PRIVACY.zh-CN.md)。
 
-## Privacy / English summary
+## 开发与许可证
 
-A local-first network usage ledger for macOS and Windows. It records physical-adapter byte counters and per-network history locally. No accounts, telemetry, cloud synchronization, packet contents, or browsing history are collected. A speed test only runs after explicit confirmation and connects to Cloudflare, which can observe the connection IP. See [privacy details](docs/PRIVACY.zh-CN.md).
+共享采集和账本使用 Python 标准库。Mac 使用 Swift、AppKit、WebKit 和独立的 Objective-C 状态读取程序。Windows 使用 Go、Win32 和系统 Edge，缺少 Edge 时使用默认浏览器。构建及离线容量测试见[开发指南](docs/DEVELOPMENT.zh-CN.md)。
 
-## 源码与许可证
-
-```text
-app/core/           共享采集、统计、存储与测速
-app/ui/             中文界面
-platforms/macos/    AppKit 菜单栏与窗口
-platforms/windows/  Windows 托盘与安装程序
-scripts/            构建、测试与发布前检查
-third_party/        依赖来源、校验值与许可证
-```
-
-本项目代码使用 [MIT License](LICENSE)。随安装包分发的 Python 及依赖保留各自许可证。缺陷反馈请使用仓库 Issues，**不要粘贴真实 Wi-Fi 名、网络地址、数据库、日志或个人目录路径**。
+项目代码使用 [MIT 许可证](LICENSE)，随包依赖保留[各自的许可证](third_party/)。

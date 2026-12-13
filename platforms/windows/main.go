@@ -117,7 +117,7 @@ func toggleStartup() {
 	}
 }
 func install() error {
-	if !hasArg("--silent") && message("安装流量手账 Windows 预览版？\n\n将安装到当前用户的应用目录，创建桌面和开始菜单快捷方式。无需管理员权限。\n已有流量记录保留。Windows 实机验收尚未完成。", 0x24) != 6 {
+	if !hasArg("--silent") && message("安装流量手账 Windows 版？\n\n将安装到当前用户的应用目录，创建桌面和开始菜单快捷方式。无需管理员权限。\n已有流量记录将保留。", 0x24) != 6 {
 		return nil
 	}
 	target := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "FlowLedger")
@@ -167,9 +167,12 @@ func install() error {
 		}
 		_, err = io.Copy(w, r)
 		r.Close()
-		w.Close()
+		closeErr := w.Close()
 		if err != nil {
 			return err
+		}
+		if closeErr != nil {
+			return closeErr
 		}
 	}
 	old := target + ".previous"
@@ -201,7 +204,7 @@ func install() error {
 		return err
 	}
 	key := `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\FlowLedger`
-	for name, value := range map[string]string{"DisplayName": "流量手账（Windows 预览版）", "DisplayVersion": "1.5.0-beta.1", "Publisher": "ArloYi", "InstallLocation": target, "UninstallString": "\"" + exe + "\" --uninstall", "DisplayIcon": filepath.Join(target, "AppIcon.ico")} {
+	for name, value := range map[string]string{"DisplayName": "流量手账", "DisplayVersion": "2.1.0", "Publisher": "ArloYi", "InstallLocation": target, "UninstallString": "\"" + exe + "\" --uninstall", "DisplayIcon": filepath.Join(target, "AppIcon.ico")} {
 		if err := command("reg.exe", "add", key, "/v", name, "/t", "REG_SZ", "/d", value, "/f").Run(); err != nil {
 			return err
 		}
@@ -300,7 +303,7 @@ func popup() {
 	for _, item := range []struct {
 		id   uintptr
 		name string
-	}{{1, "打开流量手账"}, {2, "打开数据文件夹"}, {3, "登录 Windows 后自动记录"}, {4, "退出并停止记录"}} {
+	}{{1, "打开流量手账　🆕"}, {2, "打开数据文件夹"}, {3, "登录 Windows 后自动记录"}, {4, "退出并停止记录"}} {
 		flags := uintptr(0)
 		if item.id == 3 && autoStart() {
 			flags = 8
@@ -384,7 +387,7 @@ func poll() {
 	client := http.Client{Timeout: 4 * time.Second}
 	for {
 		text := "流量手账 · 采集连接中断"
-		response, err := client.Get(url + "/api/stats")
+		response, err := client.Get(url + "/api/tray")
 		if err == nil {
 			var state struct {
 				Today string  `json:"today"`
@@ -466,7 +469,7 @@ func run() error {
 	if hasArg("--self-test") {
 		time.Sleep(4 * time.Second)
 		client := http.Client{Timeout: 5 * time.Second}
-		response, err := client.Get(url + "/api/stats")
+		response, err := client.Get(url + "/api/tray")
 		if err != nil {
 			return err
 		}
@@ -479,7 +482,34 @@ func run() error {
 			return fmt.Errorf("collector error: %v", state["error"])
 		}
 		if _, ok := state["days"].([]any); !ok {
-			return fmt.Errorf("invalid stats response")
+			return fmt.Errorf("invalid tray response")
+		}
+		for attempt := 0; attempt < 2; attempt++ {
+			req, err := http.NewRequest("GET", url+"/api/device", nil)
+			if err != nil {
+				return err
+			}
+			req.Header.Set("X-Flow-Ledger", "device")
+			reading, err := client.Do(req)
+			if err != nil {
+				return err
+			}
+			var sample struct {
+				Cores     int
+				Total     uint64 `json:"memory_total"`
+				CPU       *float64
+				AppMemory uint64 `json:"app_memory"`
+			}
+			err = json.NewDecoder(reading.Body).Decode(&sample)
+			reading.Body.Close()
+			if err != nil || reading.StatusCode != 200 || sample.Cores < 1 || sample.Total == 0 || sample.AppMemory == 0 {
+				return fmt.Errorf("invalid computer readings")
+			}
+			if attempt == 0 {
+				time.Sleep(1500 * time.Millisecond)
+			} else if sample.Cores <= 64 && (sample.CPU == nil || *sample.CPU < 0 || *sample.CPU > 100) {
+				return fmt.Errorf("invalid CPU interval")
+			}
 		}
 		return nil
 	}

@@ -2,9 +2,11 @@
 
 **English** | [简体中文](PRIVACY.zh-CN.md)
 
-The app stores daily and minute usage, physical interface identifiers, hashed network identities, network names/types you enter, and confirmed speed-test results locally. It does not collect browsing contents, packet payloads, account passwords or contacts. Hashing does not make these records anonymous; treat the database as private.
+Flow Ledger saves daily and minute totals, network fingerprints, labels and types you enter, and successful speed tests locally. It uses adapter and gateway details to identify a network on this computer. Treat fingerprints and CSV exports as private. The app does not inspect packet contents, web pages, account credentials or contacts.
 
-Normal recording does not upload usage to a server. An explicitly confirmed speed test connects to public Cloudflare endpoints, which can see your connection IP. The USTC speed-test link opens an independent website with its own data and usage policies; the app does not automatically run its test or import its results.
+Opening **Computer status** reads the CPU model, OS and hardware configuration, processor and memory load, storage capacity, uptime, and available thermal and battery counters. Readings live in memory and are excluded from the ledger and exports. Changing views or hiding the page stops polling. An isolated Mac helper optionally reads hardware-specific chip sensors. Windows uses system thermal zones when available. Neither requires a sensor driver or administrator rights.
+
+Regular recording stays local. The interface uses a loopback-only HTTP server, which other software on the same machine may be able to access. A separately confirmed speed test connects to Cloudflare, which can see the connection IP.
 
 The public repository contains source, general documentation, synthetic test fixtures and dependency licenses. Databases, logs, real network names, private document links, local screenshots and history backups are excluded from source and installers. Test addresses and identifiers are synthetic.
 

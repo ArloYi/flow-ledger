@@ -15,6 +15,13 @@ issues=[];checked=0
 def scan(name,data,depth=0):
     global checked
     checked+=1
+    # Apply the same file-policy inside a ZIP, including nested runtime archives.
+    parts = name.replace('\\', '/').split('/')
+    filename = parts[-1].lower()
+    if ('.data' in parts or filename.startswith('.env') or
+            filename in ('collector.lock', 'endpoint', 'known-private.json', 'private-values.json') or
+            re.search(r'\.(?:sqlite3?|db)(?:-wal|-shm|-journal)?$|\.(?:log|pem|p12|key)$', filename)):
+        issues.append({'path':name,'rule':'private-runtime-file'})
     for index,needle in enumerate(needles):
         if needle in data:issues.append({'path':name,'rule':'known-private-value'}) ;break
     for label,pattern in patterns:
@@ -31,8 +38,6 @@ for file in sorted(args.root.rglob('*')):
     path=file.relative_to(args.root)
     if '.git' in path.parts:continue
     if args.source and any(p in ('dist','.build','local-archive','backups','__pycache__') for p in path.parts):continue
-    if file.suffix.lower() in ('.sqlite','.sqlite3','.db','.log') or '.data' in path.parts or file.name.startswith('.env'):
-        issues.append({'path':str(path),'rule':'private-runtime-file'})
     scan(str(path),file.read_bytes())
 print(json.dumps({'files_and_archive_entries_checked':checked,'issues':issues},ensure_ascii=False,indent=2))
 sys.exit(bool(issues))

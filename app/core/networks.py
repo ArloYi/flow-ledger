@@ -2,6 +2,7 @@
 import hashlib
 import re
 import subprocess
+import sys
 
 
 def command(args, input_text=None):
@@ -12,11 +13,35 @@ def command(args, input_text=None):
         return ''
 
 
-def probe_networks(interfaces):
+def probe_attached(interfaces):
+    """Skip per-interface process launches without filtering byte counters."""
+    if sys.platform != 'darwin':
+        return probe_networks(interfaces)
+    import errno
+    import fcntl
+    import socket
+    import struct
+    # Darwin SIOCGIFADDR (_IOWR('i', 33, struct ifreq)). Only absence of
+    # an IPv4 address is authoritative. Fall back on unfamiliar errors.
+    addressed = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            for name in interfaces:
+                try:
+                    fcntl.ioctl(sock, 0xc0206921, struct.pack('16s16x', name.encode('ascii')))
+                    addressed.append(name)
+                except OSError as error:
+                    if error.errno != errno.EADDRNOTAVAIL:
+                        raise
+    except OSError:
+        return probe_networks(interfaces)
+    return probe_networks(addressed, addressed=True)
+
+
+def probe_networks(interfaces, addressed=False):
     found = {}
     for interface in interfaces:
-        address = command(['/usr/sbin/ipconfig', 'getifaddr', interface])
-        if not address:
+        if not addressed and not command(['/usr/sbin/ipconfig', 'getifaddr', interface]):
             continue
         router = command(['/usr/sbin/ipconfig', 'getoption', interface, 'router'])
         if not re.fullmatch(r'\d+\.\d+\.\d+\.\d+', router):
