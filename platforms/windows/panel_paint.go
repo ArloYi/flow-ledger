@@ -110,7 +110,7 @@ func (c panelCanvas) draw() {
 		call(user, "DrawIconEx", c.dc, c.xy(18), c.xy(15), icon.Icon, c.xy(24), c.xy(24), 0, 0, 3)
 	}
 	c.label("流量手账", 49, 11, 130, 31, 16, 700, ink, false)
-	status, color := "等待采集", muted
+	status, color := "等待采集", uintptr(muted)
 	if c.current.valid {
 		status, color = "正在记录", green
 	}
